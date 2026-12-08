@@ -236,13 +236,13 @@ pub async fn ask(app: &App, state: &Value, questions: Value) -> AppResult<Value>
     if let Some(hit) = app.decisions().get(&key) {
         return Ok(hit);
     }
-    let response = app
+    let request = app
         .http()
         .post(jev.url.clone())
         .bearer_auth(&jev.key.0)
         .timeout(TIMEOUT)
-        .json(&body)
-        .send()
+        .json(&body);
+    let response = crate::telemetry::send(request, "jev")
         .await
         .map_err(|e| AppError::Upstream(format!("Jev nicht erreichbar: {}", e.without_url())))?;
     let status = response.status();

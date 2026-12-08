@@ -181,10 +181,13 @@ pub fn berlin() -> TimeZone {
     TimeZone::get("Europe/Berlin").expect("Europe/Berlin is in the bundled tzdb")
 }
 
-pub(crate) async fn get_bytes(http: &reqwest::Client, url: Url) -> Result<Vec<u8>, SourceError> {
-    let response = http
-        .get(url)
-        .send()
+/// GET in a client span; `source` names the upstream (`witterung.source`).
+pub(crate) async fn get_bytes(
+    http: &reqwest::Client,
+    url: Url,
+    source: &'static str,
+) -> Result<Vec<u8>, SourceError> {
+    let response = crate::telemetry::send(http.get(url), source)
         .await
         .map_err(|e| SourceError::Http(e.without_url().to_string()))?;
     let status = response.status();

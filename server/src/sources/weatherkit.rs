@@ -119,10 +119,10 @@ pub async fn fetch(
     lon: f64,
     now: Timestamp,
 ) -> Result<Vec<SourceData>, SourceError> {
-    let response = http
+    let request = http
         .get(url(base, lat, lon, now)?)
-        .bearer_auth(config.token(now)?)
-        .send()
+        .bearer_auth(config.token(now)?);
+    let response = crate::telemetry::send(request, "weatherkit")
         .await
         .map_err(|e| SourceError::Http(e.without_url().to_string()))?;
     let status = response.status();

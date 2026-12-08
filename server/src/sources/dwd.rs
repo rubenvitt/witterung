@@ -116,7 +116,13 @@ pub async fn fetch_observation(
     lat: f64,
     lon: f64,
 ) -> Result<Option<Observation>, SourceError> {
-    match get_bytes(http, endpoint(base, "current_weather", lat, lon)?).await {
+    match get_bytes(
+        http,
+        endpoint(base, "current_weather", lat, lon)?,
+        "dwd_observation",
+    )
+    .await
+    {
         Ok(body) => parse_observation(&body).map(Some),
         Err(SourceError::NotFound) => Ok(None),
         Err(e) => Err(e),
@@ -172,7 +178,7 @@ pub async fn fetch_alerts(
     lat: f64,
     lon: f64,
 ) -> Result<Vec<Alert>, SourceError> {
-    match get_bytes(http, endpoint(base, "alerts", lat, lon)?).await {
+    match get_bytes(http, endpoint(base, "alerts", lat, lon)?, "dwd_alerts").await {
         Ok(body) => parse_alerts(&body),
         Err(SourceError::NotFound) => Ok(Vec::new()),
         Err(e) => Err(e),
@@ -248,7 +254,7 @@ pub async fn fetch_nowcast(
         .append_pair("distance", "2000")
         .append_pair("format", "plain")
         .append_pair("date", &from.to_string());
-    parse_nowcast(&get_bytes(http, url).await?)
+    parse_nowcast(&get_bytes(http, url, "dwd_radar").await?)
 }
 
 /// Intensity at the place's pixel per 5-minute frame (mm/h).

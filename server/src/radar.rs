@@ -20,6 +20,7 @@ use axum::Json;
 use jiff::{SignedDuration, Timestamp};
 use serde_json::{json, Value};
 use tokio::sync::OnceCell;
+use tracing::Instrument;
 
 use crate::app::App;
 use crate::error::{AppError, AppResult};
@@ -124,7 +125,13 @@ async fn plan(app: &App) -> Plan {
         return Plan::fallback(now);
     };
     let end = async {
-        let body = app.http().get(url).send().await.ok()?.text().await.ok()?;
+        let request = app.http().get(url);
+        let body = crate::telemetry::send(request, "dwd_geoserver")
+            .await
+            .ok()?
+            .text()
+            .await
+            .ok()?;
         parse_time_end(&body)
     }
     .await;
@@ -170,12 +177,12 @@ fn get_map_url(app: &App, layer: &str, time: Option<i64>) -> Result<url::Url, Ap
 async fn fetch(app: &App, layer: &str, time: Option<i64>) -> Result<Bytes, AppError> {
     let url = get_map_url(app, layer, time)?;
     let upstream = |e: reqwest::Error| AppError::Upstream(format!("DWD: {}", e.without_url()));
-    let response = app
+    let request = app
         .http()
         .get(url)
         // Longer than the client default: the DWD regularly needs 15–30 s.
-        .timeout(Duration::from_secs(60))
-        .send()
+        .timeout(Duration::from_secs(60));
+    let response = crate::telemetry::send(request, "dwd_geoserver")
         .await
         .map_err(upstream)?;
     let status = response.status();
@@ -238,7 +245,10 @@ pub fn spawn_prefetch(app: App) {
                     tracing::warn!(error = %e, "warnings prefetch");
                 }
             };
-            tokio::join!(prefetch(&app), warnings);
+            let span = tracing::info_span!(parent: None, "radar", otel.name = "radar prefetch");
+            async { tokio::join!(prefetch(&app), warnings) }
+                .instrument(span)
+                .await;
         }
     });
 }
@@ -261,11 +271,14 @@ pub async fn prefetch(app: &App) {
             tasks.join_next().await;
         }
         let (app, plan) = (app.clone(), plan.clone());
-        tasks.spawn(async move {
-            if let Err(e) = frame(&app, &plan, t).await {
-                tracing::warn!(error = %e, t, "radar prefetch");
+        tasks.spawn(
+            async move {
+                if let Err(e) = frame(&app, &plan, t).await {
+                    tracing::warn!(error = %e, t, "radar prefetch");
+                }
             }
-        });
+            .in_current_span(),
+        );
     }
     while tasks.join_next().await.is_some() {}
 }
@@ -276,7 +289,8 @@ pub async fn radar(State(app): State<App>) -> Json<Value> {
     // Start the downloads now, not with the next tick.
     {
         let app = app.clone();
-        tokio::spawn(async move { prefetch(&app).await });
+        let span = tracing::info_span!(parent: None, "radar", otel.name = "radar prefetch");
+        tokio::spawn(async move { prefetch(&app).instrument(span).await });
     }
     let frames: Vec<String> = plan
         .frames

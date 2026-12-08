@@ -3,7 +3,6 @@
 
 use std::process::ExitCode;
 
-use tracing_subscriber::EnvFilter;
 use witterung::Config;
 
 const USAGE: &str = "\
@@ -121,13 +120,7 @@ fn admin(f: impl FnOnce(&rusqlite::Connection) -> anyhow::Result<()>) -> ExitCod
 }
 
 async fn serve() -> ExitCode {
-    // No colour codes: Loki reads the level from the plain text.
-    tracing_subscriber::fmt()
-        .with_ansi(false)
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        .init();
+    let telemetry = witterung::telemetry::init();
     let config = match Config::from_env() {
         Ok(c) => c,
         Err(e) => {
@@ -135,13 +128,15 @@ async fn serve() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match witterung::run(config).await {
+    let code = match witterung::run(config).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             tracing::error!(error = ?e, "server stopped with an error");
             ExitCode::FAILURE
         }
-    }
+    };
+    telemetry.shutdown().await;
+    code
 }
 
 async fn healthcheck() -> ExitCode {

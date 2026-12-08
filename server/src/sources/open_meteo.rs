@@ -100,7 +100,7 @@ pub async fn fetch(
     lat: f64,
     lon: f64,
 ) -> Result<Vec<SourceData>, SourceError> {
-    parse(&get_bytes(http, url(base, lat, lon)?).await?)
+    parse(&get_bytes(http, url(base, lat, lon)?, "open_meteo").await?)
 }
 
 /// Splits the multi-model response into one [`SourceData`] per model. A model

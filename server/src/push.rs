@@ -152,8 +152,7 @@ async fn send(app: &App, s: &Settings, m: Message) -> Result<(), String> {
     if let Some(token) = &s.token {
         req = req.bearer_auth(token);
     }
-    let r = req
-        .send()
+    let r = crate::telemetry::send(req, "ntfy")
         .await
         .map_err(|e| format!("ntfy nicht erreichbar: {}", e.without_url()))?;
     if !r.status().is_success() {

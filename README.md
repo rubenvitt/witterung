@@ -95,6 +95,28 @@ Push kommt über die ntfy-App (Server `https://ntfy.rubeen.dev`, Topic `witterun
 `iphone` aus `credentials.txt`): neue DWD-Warnung ab Stufe 2 und Regen in < 30 min laut Radar,
 für Orte mit `notify`. Die Datenbank wird nachts nach `data/backups/` gesichert (7 Tage).
 
+### Tracing und Logs (OpenTelemetry)
+
+| Variable | Zweck |
+|---|---|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP-Empfänger (HTTP/protobuf), z. B. `http://otel-gateway:4318`; `/v1/traces` hängt der Server an. **Ohne die Variable wird nichts gesendet.** |
+| `OTEL_SERVICE_NAME` | Dienstname in den Traces, Standard `witterung` |
+| `WITTERUNG_LOG_FORMAT` | `json` oder `text`; ohne Angabe JSON genau dann, wenn Traces gesendet werden |
+| `RUST_LOG` | filtert nur die Logzeilen (Standard `info`), nicht die Spans |
+
+Gesendet werden Spans (Sampler ParentBased(AlwaysOn), gebündelt, beim Beenden geleert): je
+Anfrage einer mit Route-Vorlage (`GET /api/v1/places/{id}/forecast`, Elternkontext aus
+`traceparent`, 5xx = Fehler; `/health` ohne `traceparent` bekommt keinen), je Abruf einer
+Quelle ein Client-Span mit `witterung.source` (`open_meteo`, `bright_sky`, `weatherkit`,
+`pirate_weather`, `dwd_observation`, `dwd_alerts`, `dwd_radar`, `dwd_geoserver`, außerdem
+`ntfy`, `apns`, `jev`, `oidc`) samt Status und Fehlerart, je Datenbankzugriff ein `sqlite`-Span
+mit Datei und Zeile des Aufrufers. Jede Poll-Runde (minütlich) und jeder Radar-Vorabruf ist ein
+eigener Trace; darin je fälliger Quelle ein Span `fetch <quelle>`. Keine URLs (Pirate Weather
+trägt den Schlüssel im Pfad), keine Query-Strings, Koordinaten, Bodys oder Tokens; als
+Span-Ereignis nur Warnungen und Fehler. Ausgehende Anfragen bekommen `traceparent`. Im
+JSON-Log steht in jeder Zeile innerhalb eines Spans `"trace_id"` und `"span_id"`, darüber
+verlinkt Grafana von Loki nach Tempo.
+
 ## MCP verbinden
 
 Endpunkt: `https://witterung.rubeen.dev/mcp` (Streamable HTTP). Werkzeuge: `list_places`,
