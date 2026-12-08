@@ -109,13 +109,18 @@ struct CurrentRaw {
     icon: Option<String>,
 }
 
+/// `None` when no DWD station is near enough (Bright Sky answers 404).
 pub async fn fetch_observation(
     http: &reqwest::Client,
     base: &Url,
     lat: f64,
     lon: f64,
-) -> Result<Observation, SourceError> {
-    parse_observation(&get_bytes(http, endpoint(base, "current_weather", lat, lon)?).await?)
+) -> Result<Option<Observation>, SourceError> {
+    match get_bytes(http, endpoint(base, "current_weather", lat, lon)?).await {
+        Ok(body) => parse_observation(&body).map(Some),
+        Err(SourceError::NotFound) => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 pub fn parse_observation(body: &[u8]) -> Result<Observation, SourceError> {
@@ -160,13 +165,18 @@ struct AlertRaw {
     expires: Option<Timestamp>,
 }
 
+/// No warnings outside the DWD's area (Bright Sky answers 404).
 pub async fn fetch_alerts(
     http: &reqwest::Client,
     base: &Url,
     lat: f64,
     lon: f64,
 ) -> Result<Vec<Alert>, SourceError> {
-    parse_alerts(&get_bytes(http, endpoint(base, "alerts", lat, lon)?).await?)
+    match get_bytes(http, endpoint(base, "alerts", lat, lon)?).await {
+        Ok(body) => parse_alerts(&body),
+        Err(SourceError::NotFound) => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
 }
 
 /// Actual (not test/exercise) warnings, most severe first.

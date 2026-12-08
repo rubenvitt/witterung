@@ -230,6 +230,18 @@ async fn forecast_aggregates_sources() {
         .map(|s| s["source"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(ok.len(), 5, "{ok:?}");
+    // A 404 means "no DWD data here" (e.g. abroad): no warnings, no error.
+    assert_eq!(f["alerts"], serde_json::json!([]));
+    assert!(f["now"]["observed"].is_null());
+    let raw = s
+        .get(&format!("/api/v1/places/{id}/raw"), Auth::None)
+        .await
+        .json();
+    for name in ["dwd_alerts", "dwd_observation"] {
+        let st = &provider(&raw, name)["state"];
+        assert_eq!(st["failures"], 0, "{name}: {st}");
+        assert!(st["error"].is_null(), "{name}: {st}");
+    }
     // The fixtures are from 9 Nov 2026; rows only exist if "now" is within.
     for row in f["hourly"].as_array().unwrap() {
         let n = row["n_sources"].as_u64().unwrap();
