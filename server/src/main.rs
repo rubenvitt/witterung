@@ -121,7 +121,9 @@ fn admin(f: impl FnOnce(&rusqlite::Connection) -> anyhow::Result<()>) -> ExitCod
 }
 
 async fn serve() -> ExitCode {
+    // No colour codes: Loki reads the level from the plain text.
     tracing_subscriber::fmt()
+        .with_ansi(false)
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
