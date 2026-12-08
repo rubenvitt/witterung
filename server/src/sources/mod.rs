@@ -137,6 +137,9 @@ pub enum SourceError {
     Http(String),
     #[error("Antwort nicht lesbar: {0}")]
     Parse(String),
+    /// HTTP 404: for Bright Sky, "no DWD data for this position".
+    #[error("Abruf fehlgeschlagen: HTTP 404 Not Found")]
+    NotFound,
 }
 
 /// Base URLs of the upstreams; tests point them at a local mock server.
@@ -188,6 +191,9 @@ pub(crate) async fn get_bytes(
         .await
         .map_err(|e| SourceError::Http(e.without_url().to_string()))?;
     let status = response.status();
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return Err(SourceError::NotFound);
+    }
     if !status.is_success() {
         return Err(SourceError::Http(format!("HTTP {status}")));
     }

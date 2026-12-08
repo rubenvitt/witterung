@@ -225,8 +225,10 @@ impl Provider {
                 forecast(pirate_weather::fetch(http, &e.pirate_weather, &key.0, lat, lon).await?)
             }
             Provider::DwdObservation => {
-                let o = dwd::fetch_observation(http, &e.bright_sky, lat, lon).await?;
-                one(OBSERVATION_KEY, serde_json::to_string(&o))
+                match dwd::fetch_observation(http, &e.bright_sky, lat, lon).await? {
+                    Some(o) => one(OBSERVATION_KEY, serde_json::to_string(&o)),
+                    None => Ok(Vec::new()),
+                }
             }
             Provider::DwdAlerts => {
                 let a = dwd::fetch_alerts(http, &e.bright_sky, lat, lon).await?;

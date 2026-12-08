@@ -160,7 +160,9 @@ pub fn init() -> Telemetry {
             .with_filter(no_spans)
             .boxed()
     } else {
+        // No colour codes: Loki reads the level from the plain text.
         tracing_subscriber::fmt::layer()
+            .with_ansi(false)
             .with_filter(filter)
             .with_filter(no_spans)
             .boxed()
