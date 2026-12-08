@@ -485,7 +485,7 @@ async fn send(
     let jwt = apns
         .token(Timestamp::now().as_second())
         .map_err(PushError::Other)?;
-    let response = app
+    let request = app
         .http()
         .post(url)
         .header("authorization", format!("bearer {jwt}"))
@@ -495,8 +495,8 @@ async fn send(
             format!("{}.push-type.liveactivity", apns.config.topic),
         )
         .header("apns-priority", priority.to_string())
-        .json(payload)
-        .send()
+        .json(payload);
+    let response = crate::telemetry::send(request, "apns")
         .await
         .map_err(|e| PushError::Other(format!("APNs nicht erreichbar: {}", e.without_url())))?;
     let status = response.status();

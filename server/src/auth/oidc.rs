@@ -203,10 +203,7 @@ impl OidcClient {
     }
 
     async fn get_json<T: serde::de::DeserializeOwned>(&self, url: &str) -> Result<T, OidcError> {
-        let response = self
-            .http
-            .get(url)
-            .send()
+        let response = crate::telemetry::send(self.http.get(url), "oidc")
             .await
             .map_err(|e| OidcError::Provider(e.to_string()))?;
         if !response.status().is_success() {
@@ -309,12 +306,12 @@ impl OidcClient {
         if let Some(secret) = &self.config.client_secret {
             form.push(("client_secret", secret.as_str()));
         }
-        let response = self
+        let request = self
             .http
             .post(provider.metadata.token_endpoint.clone())
             .header(reqwest::header::ACCEPT, "application/json")
-            .form(&form)
-            .send()
+            .form(&form);
+        let response = crate::telemetry::send(request, "oidc")
             .await
             .map_err(|e| OidcError::Provider(e.to_string()))?;
         if !response.status().is_success() {

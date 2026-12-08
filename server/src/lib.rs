@@ -18,6 +18,7 @@ pub mod push;
 pub mod quota;
 pub mod radar;
 pub mod sources;
+pub mod telemetry;
 pub mod web;
 
 use axum::extract::State;
@@ -95,7 +96,9 @@ pub fn build(config: Config, http: reqwest::Client) -> anyhow::Result<(App, Rout
         .with_state(app.clone())
         .merge(oauth::routes::routes(oauth::routes::OAuthState::new(
             app.clone(),
-        )));
+        )))
+        // After all routes, so the span sees the route template.
+        .layer(middleware::from_fn(telemetry::http_span));
     Ok((app, router))
 }
 

@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
 use serde::Serialize;
+use tracing::Instrument;
 
 use crate::app::App;
 use crate::db::{self, FetchState, Place};
@@ -262,7 +263,9 @@ pub fn spawn(app: App) {
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tick.tick().await;
-            poll_once(&app, Timestamp::now()).await;
+            // Each round is its own trace, not part of the previous one.
+            let span = tracing::info_span!(parent: None, "poll", otel.name = "poll round");
+            poll_once(&app, Timestamp::now()).instrument(span).await;
         }
     });
 }
@@ -387,7 +390,20 @@ async fn poll(
         return Ok(());
     }
 
-    let result = provider.fetch(app, place, now).await;
+    let span = tracing::info_span!(
+        "fetch",
+        otel.name = %format!("fetch {name}"),
+        witterung.source = name,
+        witterung.place_kind = %place.kind,
+        otel.status_code = tracing::field::Empty,
+    );
+    let result = provider
+        .fetch(app, place, now)
+        .instrument(span.clone())
+        .await;
+    if let Err(e) = &result {
+        crate::telemetry::record_error(&span, &e.to_string());
+    }
     let at = now.as_millisecond();
     let mut state = FetchState {
         last_attempt_at: Some(at),

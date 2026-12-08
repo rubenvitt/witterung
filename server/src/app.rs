@@ -100,19 +100,37 @@ impl App {
         self.inner.apns.as_ref()
     }
 
-    /// Runs `f` with the database on the blocking pool.
-    pub async fn blocking<T: Send + 'static>(
+    /// Runs `f` with the database on the blocking pool, in a `sqlite`
+    /// span that names the calling line (the closures have no other name).
+    #[track_caller]
+    pub fn blocking<T: Send + 'static>(
         &self,
         f: impl FnOnce(&Connection) -> anyhow::Result<T> + Send + 'static,
-    ) -> AppResult<T> {
+    ) -> impl std::future::Future<Output = AppResult<T>> + Send + 'static {
         let inner = self.inner.clone();
-        tokio::task::spawn_blocking(move || {
-            let conn = inner.db.lock().unwrap_or_else(|e| e.into_inner());
-            f(&conn)
-        })
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?
-        .map_err(AppError::Internal)
+        let caller = std::panic::Location::caller();
+        let span = tracing::info_span!(
+            "sqlite",
+            otel.kind = "client",
+            db.system.name = "sqlite",
+            code.file.path = caller.file(),
+            code.line.number = caller.line(),
+            otel.status_code = tracing::field::Empty,
+        );
+        async move {
+            let task_span = span.clone();
+            let result = tokio::task::spawn_blocking(move || {
+                let _entered = task_span.enter();
+                let conn = inner.db.lock().unwrap_or_else(|e| e.into_inner());
+                f(&conn)
+            })
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?;
+            if let Err(e) = &result {
+                crate::telemetry::record_error(&span, &e.to_string());
+            }
+            result.map_err(AppError::Internal)
+        }
     }
 
     fn session_key(&self) -> &[u8] {

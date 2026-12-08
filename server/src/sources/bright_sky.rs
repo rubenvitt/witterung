@@ -80,7 +80,7 @@ pub async fn fetch(
     lon: f64,
     now: Timestamp,
 ) -> Result<Vec<SourceData>, SourceError> {
-    let body = get_bytes(http, url(base, lat, lon, now)?).await?;
+    let body = get_bytes(http, url(base, lat, lon, now)?, "bright_sky").await?;
     Ok(vec![parse(&body)?])
 }
 

@@ -29,7 +29,7 @@ pub async fn fetch(
         .append_pair("units", "ca")
         .append_pair("exclude", "currently,minutely,alerts");
     // get_bytes strips the URL (with the key) from its errors.
-    Ok(vec![parse(&get_bytes(http, url).await?)?])
+    Ok(vec![parse(&get_bytes(http, url, "pirate_weather").await?)?])
 }
 
 #[derive(Deserialize)]
